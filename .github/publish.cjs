@@ -4,7 +4,7 @@ const { spawnSync } = require('node:child_process');
 function assets(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
     const file = dir + '/' + entry.name;
-    if (entry.name.startsWith('.') || entry.isSymbolicLink()) throw Error('Unexpected asset ' + file);
+    if (/^[. ]|[\\\r\n]| $/.test(entry.name) || entry.isSymbolicLink()) throw Error('Unexpected asset ' + file);
     return entry.isDirectory() ? assets(file) : [file];
   });
 }
@@ -38,7 +38,9 @@ const path = require('node:path');
 const mode = process.argv[2];
 const backup = path.join(process.env.RUNNER_TEMP, 'previous-site');
 const marker = path.join(process.env.RUNNER_TEMP, 'backup-complete');
+const journal = path.join(process.env.RUNNER_TEMP, 'attempted-files');
 if (mode === '--backup') {
+  const added = [];
   fs.mkdirSync(backup);
   const listings = new Map();
   function exists(file) {
@@ -53,6 +55,7 @@ if (mode === '--backup') {
   for (const file of files) {
     if (!exists(file)) {
       if (!file.startsWith('assets/')) throw Error('Missing live file ' + file);
+      added.push(file);
       continue;
     }
     const target = path.join(backup, file);
@@ -63,13 +66,46 @@ if (mode === '--backup') {
   if (!/sentravik/i.test(fs.readFileSync(path.join(backup, 'index.html'), 'utf8'))) {
     throw Error('Unexpected FTP directory');
   }
-  fs.writeFileSync(marker, JSON.stringify(files), { flag: 'wx' });
+  fs.writeFileSync(marker, JSON.stringify({ files, added }), { flag: 'wx' });
   process.exit(0);
 }
-if (mode !== '--publish' || fs.readFileSync(marker, 'utf8') !== JSON.stringify(files)) {
+const snapshot = JSON.parse(fs.readFileSync(marker, 'utf8'));
+if (JSON.stringify(snapshot.files) !== JSON.stringify(files)) {
   throw Error('A successful backup is required');
 }
+if (mode === '--rollback') {
+  const attempted = new Set(fs.readFileSync(journal, 'utf8').split('\n'));
+  const failed = [];
+  // Restore existing files before removing assets unique to the failed release.
+  const touched = files.filter(file => attempted.has(file));
+  for (const file of touched.sort((a,b) => Number(snapshot.added.includes(a)) - Number(snapshot.added.includes(b)))) {
+    try {
+      if (snapshot.added.includes(file)) {
+        const dir = file.slice(0, file.lastIndexOf('/') + 1);
+        const names = transfer(dir, ['--list-only']).split(/\r?\n/);
+        if (names.some(name => path.posix.basename(name) === path.posix.basename(file))) {
+          transfer('', ['--quote', 'DELE ' + file, '--list-only']);
+        }
+      } else {
+        const source = path.join(backup, file);
+        transfer(file, ['--retry', '2', '--retry-delay', '2', '--upload-file', source]);
+        const check = path.join(process.env.RUNNER_TEMP, 'restore-check');
+        transfer(file, ['--output', check]);
+        if (!fs.readFileSync(check).equals(fs.readFileSync(source))) throw Error('Restored bytes differ');
+      }
+      console.log('Rolled back ' + file);
+    } catch (error) {
+      console.error(file, error.message);
+      failed.push(file);
+    }
+  }
+  if (failed.length) throw Error('Manual recovery needed for ' + failed.join(', '));
+  process.exit(0);
+}
+if (mode !== '--publish') throw Error('Unknown deployment mode');
 for (const file of files) {
+  // A failed transfer can truncate its destination before curl reports failure.
+  fs.appendFileSync(journal, file + '\n');
   transfer(file, ['--ftp-create-dirs', '--upload-file', file]);
   console.log('Uploaded ' + file);
 }
