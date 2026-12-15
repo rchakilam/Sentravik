@@ -5,7 +5,8 @@ Company Website
 
 Push to main or run Publish Sentravik manually from the Actions tab on main.
 The FTP login must start in public_html and support explicit FTPS on port 21.
-Set FTP_HOST (certificate hostname only), FTP_USER and FTP_PASSWORD in repository Actions secrets.
+Set FTP_USER and FTP_PASSWORD in repository Actions secrets. FTP_HOST is the
+verified cPanel server hostname in .github/workflows/deploy.yml. Update it if GoDaddy migrates the site.
 
 Each run downloads the existing versions of the files it will overwrite and
 saves a previous-site ZIP artifact for 30 days before uploading. Anyone with

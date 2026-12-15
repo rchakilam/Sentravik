@@ -16,6 +16,8 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      FTP_HOST: p3plzcpnl508110.prod.phx3.secureserver.net
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,7 +29,6 @@ jobs:
           node .github/publish.cjs --check
       - name: Download the previous site over FTPS
         env:
-          FTP_HOST: ${{ secrets.FTP_HOST }}
           FTP_USER: ${{ secrets.FTP_USER }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: node .github/publish.cjs --backup
@@ -40,7 +41,6 @@ jobs:
           retention-days: 30
       - name: Upload over explicit FTPS
         env:
-          FTP_HOST: ${{ secrets.FTP_HOST }}
           FTP_USER: ${{ secrets.FTP_USER }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: node .github/publish.cjs --publish

@@ -24,7 +24,7 @@ if (process.argv[2] === '--check') process.exit(0);
 
 const { FTP_HOST: host, FTP_USER: user, FTP_PASSWORD: password } = process.env;
 if (!host || !/^[a-z0-9.-]+$/i.test(host) || !user || !password || /[\r\n]/.test(user + password)) {
-  throw Error('Set FTP_HOST (hostname only), FTP_USER and FTP_PASSWORD in Actions secrets');
+  throw Error('Check the workflow FTP_HOST and the FTP_USER and FTP_PASSWORD secrets');
 }
 function transfer(path, args) {
   const url = 'ftp://' + host + ':21/' + path.split('/').map(encodeURIComponent).join('/');
