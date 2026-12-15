@@ -47,4 +47,4 @@ jobs:
       - name: Verify published homepage
         run: |
           curl -fsSL --max-time 30 --retry 2 "https://sentravik.com/?deploy=$GITHUB_SHA" -o "$RUNNER_TEMP/live.html"
-          diff -q --strip-trailing-cr index.html "$RUNNER_TEMP/live.html"
+          node .github/verify.cjs "$RUNNER_TEMP/live.html"
